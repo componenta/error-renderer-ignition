@@ -6,13 +6,15 @@ namespace Componenta\Error\Renderer;
 
 use Componenta\Error\ErrorContextInterface;
 use Componenta\Error\ErrorOccurrence;
-use Spatie\Ignition\Ignition;
 use RuntimeException;
-use Throwable;
+use Spatie\ErrorSolutions\Contracts\HasSolutionsForThrowable as SolutionProvider;
+use Spatie\Ignition\Contracts\HasSolutionsForThrowable as LegacySolutionProvider;
+use Spatie\Ignition\Ignition;
 
 /** Development renderer: rendering alone does not report to Flare. */
 final readonly class IgnitionRenderer implements ErrorRendererInterface
 {
+    /** @param array<int, SolutionProvider|LegacySolutionProvider|class-string<SolutionProvider|LegacySolutionProvider>> $solutionProviders */
     public function __construct(
         private ?string $editor = null,
         private ?string $theme = 'auto',
@@ -35,13 +37,19 @@ final readonly class IgnitionRenderer implements ErrorRendererInterface
         }
 
         $level = ob_get_level();
-        ob_start();
+        if (!ob_start()) {
+            throw new RuntimeException('Unable to start the Ignition output buffer.');
+        }
         try {
             $ignition->renderException($exception);
             if (ob_get_level() !== $level + 1) {
                 throw new RuntimeException('Unexpected Ignition output buffer state.');
             }
-            return new RenderedError(ob_get_contents() ?: '', 'text/html; charset=utf-8');
+            $content = ob_get_contents();
+            if ($content === false) {
+                throw new RuntimeException('Unable to read the Ignition output buffer.');
+            }
+            return new RenderedError($content, 'text/html; charset=utf-8');
         } finally {
             while (ob_get_level() > $level) {
                 $before = ob_get_level();

@@ -10,6 +10,8 @@ use Componenta\Error\Renderer\IgnitionRenderer;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Spatie\Ignition\Contracts\HasSolutionsForThrowable;
+use Throwable;
 
 final class HttpRepresentationTest extends TestCase
 {
@@ -24,5 +26,43 @@ final class HttpRepresentationTest extends TestCase
         self::assertSame('text/html; charset=utf-8', $result->contentType);
         self::assertNotEmpty($result->content);
         self::assertSame($result->content, (string) $result);
+    }
+
+    public function testConfiguredRendererKeepsTheCallersBufferedContent(): void
+    {
+        $provider = new class implements HasSolutionsForThrowable {
+            public bool $called = false;
+
+            public function canSolve(Throwable $throwable): bool
+            {
+                return true;
+            }
+
+            public function getSolutions(Throwable $throwable): array
+            {
+                $this->called = true;
+                return [];
+            }
+        };
+        $renderer = new IgnitionRenderer(editor: 'vscode', theme: 'dark', solutionProviders: [$provider]);
+        $context = new HttpContext(new ServerRequest('GET', '/'));
+        $error = new ErrorOccurrence(new RuntimeException('Configured Ignition renderer'), 'ERR-configured');
+
+        $level = ob_get_level();
+        ob_start();
+        try {
+            echo 'caller buffer';
+            $result = $renderer->render($error, $context);
+
+            self::assertTrue($renderer->supports($error, $context));
+            self::assertSame($level + 1, ob_get_level());
+            self::assertTrue(ob_get_contents() === 'caller buffer');
+            self::assertTrue($provider->called);
+            self::assertTrue(str_contains($result->content, 'class="dark"'));
+        } finally {
+            while (ob_get_level() > $level) {
+                ob_end_clean();
+            }
+        }
     }
 }
