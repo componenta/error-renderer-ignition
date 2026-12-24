@@ -30,7 +30,7 @@ Provider instances retain their own state across calls.
 
 This package only provides `IgnitionRenderer`. Application error handling, listeners, response emission, and safe production pages are outside this package.
 
-`render()` returns the core `RenderedError` value, with `content`, `contentType`, and explicit string conversion. Requires Error Handler 2.
+`render()` returns the core `RenderedError` value, with `content`, `contentType`, and explicit string conversion. The adapter uses `RenderBuffer` from `componenta/error-handler ^2.1` to isolate output during rendering. Solution providers implement `Spatie\ErrorSolutions\Contracts\HasSolutionsForThrowable`.
 
 The adapter calls the render-only Ignition API. During initialization, the
 upstream Flare client registers a shutdown callback for its report queue. A

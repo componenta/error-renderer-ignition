@@ -6,15 +6,13 @@ namespace Componenta\Error\Renderer;
 
 use Componenta\Error\ErrorContextInterface;
 use Componenta\Error\ErrorOccurrence;
-use RuntimeException;
 use Spatie\ErrorSolutions\Contracts\HasSolutionsForThrowable as SolutionProvider;
-use Spatie\Ignition\Contracts\HasSolutionsForThrowable as LegacySolutionProvider;
 use Spatie\Ignition\Ignition;
 
 /** Development renderer: rendering alone does not report to Flare. */
 final readonly class IgnitionRenderer implements ErrorRendererInterface
 {
-    /** @param array<int, SolutionProvider|LegacySolutionProvider|class-string<SolutionProvider|LegacySolutionProvider>> $solutionProviders */
+    /** @param array<int, SolutionProvider|class-string<SolutionProvider>> $solutionProviders */
     public function __construct(
         private ?string $editor = null,
         private ?string $theme = 'auto',
@@ -36,28 +34,11 @@ final readonly class IgnitionRenderer implements ErrorRendererInterface
             $ignition->addSolutionProviders($this->solutionProviders);
         }
 
-        $level = ob_get_level();
-        if (!ob_start()) {
-            throw new RuntimeException('Unable to start the Ignition output buffer.');
-        }
-        try {
+        $content = RenderBuffer::capture(static function () use ($ignition, $exception): void {
             $ignition->renderException($exception);
-            if (ob_get_level() !== $level + 1) {
-                throw new RuntimeException('Unexpected Ignition output buffer state.');
-            }
-            $content = ob_get_contents();
-            if ($content === false) {
-                throw new RuntimeException('Unable to read the Ignition output buffer.');
-            }
-            return new RenderedError($content, 'text/html; charset=utf-8');
-        } finally {
-            while (ob_get_level() > $level) {
-                $before = ob_get_level();
-                if (!@ob_end_clean() || ob_get_level() === $before) {
-                    break;
-                }
-            }
-        }
+        }, 'Ignition');
+
+        return new RenderedError($content, 'text/html; charset=utf-8');
     }
 
     public function supports(ErrorOccurrence $error, ErrorContextInterface $context): bool
